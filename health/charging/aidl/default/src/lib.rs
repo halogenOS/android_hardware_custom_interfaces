@@ -19,6 +19,7 @@ mod charger;
 mod controller;
 mod error;
 mod flow;
+mod mode_flow;
 mod power_supply;
 mod service;
 pub mod sysfs;
@@ -33,10 +34,10 @@ use tokio::runtime;
 
 use crate::{
     charger::RestoringCharger, controller::Controller, error::ServiceError, flow::Flows,
-    power_supply::PowerSupplyEvents, termination::Termination,
+    mode_flow::ModeFlow, power_supply::PowerSupplyEvents, termination::Termination,
 };
 pub use crate::{
-    charger::{ChargeMode, Charger, SetReason},
+    charger::{AppliedMode, ChargeMode, Charger, SetReason},
     error::{describe, Error},
 };
 
@@ -69,13 +70,15 @@ fn run(charger: impl Charger) -> Result<(), ServiceError> {
         let termination = Termination::watch()?;
         let power_supply = PowerSupplyEvents::open()?;
         let (flows, attachments, targets) = Flows::new();
-        service::register(attachments)?;
+        let (mode_flow, mode_flow_binder, applied) = ModeFlow::new();
+        service::register(attachments, mode_flow_binder)?;
         ProcessState::start_thread_pool();
         tokio::select! {
-            result = Controller::new(charger, targets).run(power_supply) => {
+            result = Controller::new(charger, targets, applied).run(power_supply) => {
                 result.map(|never| match never {})
             }
             () = flows.run() => Ok(()),
+            () = mode_flow.run() => Ok(()),
             received = termination.received() => {
                 received.inspect(|()| info!("Received SIGTERM, charging normally"))
             }

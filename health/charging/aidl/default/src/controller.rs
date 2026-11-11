@@ -3,7 +3,7 @@
 
 //! Applies the latest target to the battery each time the target or a power supply changes.
 
-use std::convert::Infallible;
+use std::{convert::Infallible, mem};
 
 use log::error;
 use tokio::sync::watch;
@@ -11,23 +11,29 @@ use tokio::sync::watch;
 use crate::{
     band::Band,
     battery::BatteryLevel,
-    charger::{ChargeMode, Charger, SetReason},
+    charger::{AppliedMode, ChargeMode, Charger, SetReason},
     error::{describe, ServiceError},
     power_supply::PowerSupplyEvents,
 };
 
-/// Sets the charger from the target and the battery level.
+/// Sets the charger from the target and the battery level, and publishes what the charger does.
 pub(crate) struct Controller<C> {
     charger: C,
     /// The latest target. `None` means normal charging.
     targets: watch::Receiver<Option<Band>>,
     /// The mode set last affects whether a battery inside the band charges or rests.
     mode: ChargeMode,
+    /// What the charger does after the last call. `None` means unknown.
+    applied: watch::Sender<Option<AppliedMode>>,
 }
 
 impl<C: Charger> Controller<C> {
-    pub(crate) fn new(charger: C, targets: watch::Receiver<Option<Band>>) -> Self {
-        Self { charger, targets, mode: ChargeMode::NORMAL }
+    pub(crate) fn new(
+        charger: C,
+        targets: watch::Receiver<Option<Band>>,
+        applied: watch::Sender<Option<AppliedMode>>,
+    ) -> Self {
+        Self { charger, targets, mode: ChargeMode::NORMAL, applied }
     }
 
     /// Runs until the uevents stop.
@@ -58,9 +64,17 @@ impl<C: Charger> Controller<C> {
             )
         });
         self.mode = mode;
-        if let Err(error) = self.charger.set(mode, reason) {
-            // The next power supply uevent calls `apply` again.
-            error!("Cannot set the charger to {mode:?}: {}", describe(&error));
-        }
+        let applied = self
+            .charger
+            .set(mode, reason)
+            .inspect_err(|error| {
+                // The next power supply uevent calls `apply` again.
+                error!("Cannot set the charger to {mode:?}: {}", describe(error));
+            })
+            .ok();
+        // Power supply uevents come far more often than the charger changes, so only a change
+        // notifies the system.
+        let _notified =
+            self.applied.send_if_modified(|latest| mem::replace(latest, applied) != applied);
     }
 }
