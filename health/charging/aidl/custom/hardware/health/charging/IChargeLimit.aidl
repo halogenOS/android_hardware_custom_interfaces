@@ -6,6 +6,7 @@
 package custom.hardware.health.charging;
 
 import custom.hardware.health.charging.IChargeLimitFlow;
+import custom.hardware.health.charging.IChargeModeFlow;
 
 /**
  * Limits the battery to the level that the system sets. The device
@@ -19,4 +20,10 @@ interface IChargeLimit {
      * the flow and returns the hardware to normal charging when the flow dies.
      */
     void attach(IChargeLimitFlow flow);
+
+    /**
+     * Returns the flow of the modes that the HAL sets the charger to. Added in
+     * version 3.
+     */
+    IChargeModeFlow getModeFlow();
 }

@@ -24,4 +24,5 @@ package custom.hardware.health.charging;
 @VintfStability
 interface IChargeLimit {
   void attach(custom.hardware.health.charging.IChargeLimitFlow flow);
+  custom.hardware.health.charging.IChargeModeFlow getModeFlow();
 }
