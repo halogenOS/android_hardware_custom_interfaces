@@ -7,6 +7,7 @@ package custom.health.charging;
 
 import custom.health.charging.ChargeLimit;
 import custom.health.charging.IChargeLimitListener;
+import custom.health.charging.IChargeLimitStateFlow;
 
 /** @hide */
 interface IChargingControlManager {
@@ -27,4 +28,7 @@ interface IChargingControlManager {
     void registerListener(IChargeLimitListener listener);
 
     void unregisterListener(IChargeLimitListener listener);
+
+    /** The flow that emits the charge limit state. */
+    IChargeLimitStateFlow getLimitStateFlow();
 }
