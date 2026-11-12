@@ -6,15 +6,12 @@
 package custom.health.charging;
 
 import custom.health.charging.ChargeLimit;
-import custom.health.charging.IChargeLimitListener;
+import custom.health.charging.IChargeLimitSettingFlow;
 import custom.health.charging.IChargeLimitStateFlow;
 
 /** @hide */
 interface IChargingControlManager {
     boolean isSupported();
-
-    /** The charge limit the user set, or null when there is none. */
-    @nullable ChargeLimit getLimit();
 
     /**
      * Stores limit, or removes the charge limit when limit is null. Returns
@@ -24,10 +21,8 @@ interface IChargingControlManager {
      */
     boolean setLimit(in @nullable ChargeLimit limit);
 
-    /** Calls listener after each change of the charge limit. */
-    void registerListener(IChargeLimitListener listener);
-
-    void unregisterListener(IChargeLimitListener listener);
+    /** The flow that emits the charge limit set by the user. */
+    IChargeLimitSettingFlow getLimitSettingFlow();
 
     /** The flow that emits the charge limit state. */
     IChargeLimitStateFlow getLimitStateFlow();
