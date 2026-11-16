@@ -3,6 +3,11 @@
 
 //! The charger of a device and the modes it is set to.
 
+use std::{
+    ops::{Deref, DerefMut},
+    time::Duration,
+};
+
 use log::error;
 
 use crate::error::{describe, Error};
@@ -61,10 +66,14 @@ pub enum SetReason {
     /// A power supply changed, but its name is unknown: the kernel dropped uevents while the socket
     /// was full, or a power supply uevent came without the name of the supply it came from.
     UnknownPowerSupply,
+    /// The charger asked through [`Charger::interval_to_set_again`] to be set again, and that
+    /// interval has passed.
+    AskedToSetAgain,
 }
 
-/// The charger of one device. The library calls `set` on each new target and each power supply
-/// uevent, and with [`ChargeMode::Charge`] when the HAL stops.
+/// The charger of one device. The library calls `set` on each new target, each power supply
+/// uevent and each interval returned by `interval_to_set_again`, and with [`ChargeMode::Charge`]
+/// when the HAL stops.
 pub trait Charger {
     /// Sets the charger to `mode`, for `reason`, and returns what the charger does then.
     ///
@@ -72,8 +81,20 @@ pub trait Charger {
     ///
     /// The error from a driver attribute that could not be read or written. The library reports
     /// the mode as unknown until the next call succeeds. The next power supply uevent calls `set`
-    /// again, with the reason from that uevent.
+    /// again, with the reason from that uevent, and so does the interval that the last call that
+    /// succeeded asked for.
     fn set(&mut self, mode: ChargeMode, reason: &SetReason) -> Result<AppliedMode, Error>;
+
+    /// How often the library calls `set` again, with [`SetReason::AskedToSetAgain`], while the
+    /// charger does `applied`. It is for a change that no power supply uevent reports. The default
+    /// asks for no calls beyond the targets and uevents.
+    ///
+    /// The library calls this after each call of `set` that succeeds. It uses one interval until
+    /// the returned interval changes, also across calls of `set` for other reasons and calls that
+    /// fail.
+    fn interval_to_set_again(&self, _applied: AppliedMode) -> Option<Duration> {
+        None
+    }
 }
 
 /// The charger of the device. Dropping it restores normal charging.
@@ -85,15 +106,23 @@ impl<C: Charger> RestoringCharger<C> {
     }
 }
 
-impl<C: Charger> Charger for RestoringCharger<C> {
-    fn set(&mut self, mode: ChargeMode, reason: &SetReason) -> Result<AppliedMode, Error> {
-        self.0.set(mode, reason)
+impl<C: Charger> Deref for RestoringCharger<C> {
+    type Target = C;
+
+    fn deref(&self) -> &C {
+        &self.0
+    }
+}
+
+impl<C: Charger> DerefMut for RestoringCharger<C> {
+    fn deref_mut(&mut self) -> &mut C {
+        &mut self.0
     }
 }
 
 impl<C: Charger> Drop for RestoringCharger<C> {
     fn drop(&mut self) {
-        if let Err(error) = self.set(ChargeMode::NORMAL, &SetReason::Target) {
+        if let Err(error) = self.0.set(ChargeMode::NORMAL, &SetReason::Target) {
             error!("Cannot return to normal charging: {}", describe(&error));
         }
     }

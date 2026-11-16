@@ -63,7 +63,7 @@ fn run(charger: impl Charger) -> Result<(), ServiceError> {
     // first apply sets normal charging.
     let charger = RestoringCharger::new(charger);
     let runtime = runtime::Builder::new_current_thread()
-        .enable_io()
+        .enable_all()
         .build()
         .map_err(ServiceError::StartRuntime)?;
     runtime.block_on(async {
