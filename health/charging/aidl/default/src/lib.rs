@@ -37,7 +37,7 @@ use crate::{
     mode_flow::ModeFlow, power_supply::PowerSupplyEvents, termination::Termination,
 };
 pub use crate::{
-    charger::{AppliedMode, ChargeMode, Charger, SetReason},
+    charger::{AppliedMode, ChargeMode, Charger, OnlineReport, PowerSupplyUevent, SetReason},
     error::{describe, Error},
 };
 

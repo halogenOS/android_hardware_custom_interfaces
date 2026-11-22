@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The halogenOS Project
 // SPDX-License-Identifier: Apache-2.0
 
-//! Number attributes and switches exposed in sysfs by kernel drivers.
+//! Number attributes, online attributes and switches exposed in sysfs by kernel drivers.
 
 use std::{fs, num::ParseIntError};
 
@@ -52,6 +52,33 @@ fn parse_number(text: &str) -> Result<i32, ParseIntError> {
         // sign there fails as decimal.
         .filter(|digits| digits.starts_with(|digit: char| digit.is_ascii_hexdigit()))
         .map_or_else(|| text.parse(), |digits| i32::from_str_radix(digits, 16))
+}
+
+/// The `online` attribute of a power supply.
+pub struct OnlineAttribute(Attribute);
+
+impl OnlineAttribute {
+    /// The attribute at `path`.
+    #[must_use]
+    pub const fn new(path: &'static str) -> Self {
+        Self(Attribute::new(path))
+    }
+
+    /// Reads whether the supply is online.
+    ///
+    /// # Errors
+    ///
+    /// The errors returned by [`Attribute::read`].
+    pub fn is_online(&self) -> Result<bool, Error> {
+        self.0.read().map(shows_online)
+    }
+}
+
+/// Whether `number`, printed by the kernel for the online property of a power supply, shows the
+/// supply online. 0 is offline, and every other number is a kind of online, from
+/// `Documentation/ABI/testing/sysfs-class-power` of the kernel.
+pub(crate) const fn shows_online(number: i32) -> bool {
+    number != 0
 }
 
 /// A switch of a charger driver in sysfs: 1 is on, 0 is off.

@@ -8,7 +8,11 @@ use netlink_sys::{
     protocols::NETLINK_KOBJECT_UEVENT, AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket,
 };
 
-use crate::{charger::SetReason, error::ServiceError};
+use crate::{
+    charger::{OnlineReport, PowerSupplyUevent, SetReason},
+    error::ServiceError,
+    sysfs,
+};
 
 /// The netlink multicast group for uevents sent by the kernel, from `kobject_uevent_net_broadcast`
 /// in `lib/kobject_uevent.c` of the kernel.
@@ -17,9 +21,11 @@ const KERNEL_UEVENT_GROUP: u32 = 1;
 /// The subsystem set by the kernel on power supply uevents.
 const POWER_SUPPLY_SUBSYSTEM: &str = "power_supply";
 
-/// The key of the supply name in power supply uevents, from `power_supply_uevent` in
-/// `drivers/power/supply/power_supply_sysfs.c` of the kernel.
+/// The keys of the supply name and of the online property in power supply uevents, from
+/// `power_supply_uevent` in `drivers/power/supply/power_supply_sysfs.c` of the kernel. The kernel
+/// prints a property in a uevent as in its sysfs attribute.
 const POWER_SUPPLY_NAME: &str = "POWER_SUPPLY_NAME";
+const POWER_SUPPLY_ONLINE: &str = "POWER_SUPPLY_ONLINE";
 
 /// The uevents from the power supplies.
 pub(crate) struct PowerSupplyEvents(TokioSocket);
@@ -57,16 +63,26 @@ impl PowerSupplyEvents {
     }
 }
 
-/// The power supply that sent `packet`, or `None` for a packet from another subsystem. A packet
-/// that does not parse as a uevent does not come from a power supply.
+/// The power supply that sent `packet`, with whether it reports itself online, or `None` for a
+/// packet from another subsystem. A packet that does not parse as a uevent does not come from a
+/// power supply.
 fn read_power_supply_change(packet: &[u8]) -> Option<SetReason> {
     UEvent::from_netlink_packet(packet)
         .ok()
         .filter(|event| event.subsystem == POWER_SUPPLY_SUBSYSTEM)
         .map(|mut event| {
-            event
-                .env
-                .remove(POWER_SUPPLY_NAME)
-                .map_or(SetReason::UnknownPowerSupply, SetReason::PowerSupply)
+            let online = event.env.get(POWER_SUPPLY_ONLINE).map(|text| read_online_report(text));
+            event.env.remove(POWER_SUPPLY_NAME).map_or(SetReason::UnknownPowerSupply, |name| {
+                SetReason::PowerSupply(PowerSupplyUevent { name, online })
+            })
         })
+}
+
+/// Whether `text`, the online property in a uevent, shows the supply online.
+fn read_online_report(text: &str) -> OnlineReport {
+    match text.parse().map(sysfs::shows_online) {
+        Ok(true) => OnlineReport::Online,
+        Ok(false) => OnlineReport::Offline,
+        Err(_not_a_number) => OnlineReport::Unknown,
+    }
 }

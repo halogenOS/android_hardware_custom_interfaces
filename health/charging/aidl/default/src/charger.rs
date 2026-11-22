@@ -61,14 +61,36 @@ pub enum SetReason {
     /// A new target, including the first one at the start of the HAL and normal charging when the
     /// HAL stops.
     Target,
-    /// A uevent of the power supply with this name.
-    PowerSupply(String),
+    /// A uevent of a power supply.
+    PowerSupply(PowerSupplyUevent),
     /// A power supply changed, but its name is unknown: the kernel dropped uevents while the socket
     /// was full, or a power supply uevent came without the name of the supply it came from.
     UnknownPowerSupply,
     /// The charger asked through [`Charger::interval_to_set_again`] to be set again, and that
     /// interval has passed.
     AskedToSetAgain,
+}
+
+/// A uevent of one power supply.
+#[derive(Debug)]
+pub struct PowerSupplyUevent {
+    /// The name of the supply, which is also its directory in `/sys/class/power_supply`.
+    pub name: String,
+    /// Whether the uevent reports the supply online. `None` for a uevent without the online
+    /// property, which the kernel leaves out for a supply that does not have it or whose driver
+    /// could not read it.
+    pub online: Option<OnlineReport>,
+}
+
+/// Whether a power supply uevent reports its supply online.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnlineReport {
+    /// The supply is online.
+    Online,
+    /// The supply is offline.
+    Offline,
+    /// The online property holds text that is not a number.
+    Unknown,
 }
 
 /// The charger of one device. The library calls `set` on each new target, each power supply
